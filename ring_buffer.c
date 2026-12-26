@@ -33,6 +33,34 @@ static rb_status_t rb_clear_core(ring_buffer *rb_handle)
     return RB_OK ;
 }
 
+static rb_status_t rb_write_byte_core(ring_buffer *rb_handle, uint8_t data)
+{
+    if(rb_handle->Length == rb_handle->max_Length)
+        return RB_ERR_FULL ;
+    uint32_t tail = rb_handle->tail ;
+    rb_handle->array_addr[tail] = data ;
+    tail += 1u ;
+    if(tail == rb_handle->max_Length)
+        tail = 0u ;
+    rb_handle->tail = tail ;
+    rb_handle->Length += 1u ;
+    return RB_OK ;
+}
+
+static rb_status_t rb_read_byte_core(ring_buffer *rb_handle, uint8_t *output_addr)
+{
+    if(rb_handle->Length == 0u)
+        return RB_ERR_EMPTY ;
+    uint32_t head = rb_handle->head ;
+    *output_addr = rb_handle->array_addr[head] ;
+    head += 1u ;
+    if(head == rb_handle->max_Length)
+        head = 0u ;
+    rb_handle->head = head ;
+    rb_handle->Length -= 1u ;
+    return RB_OK ;
+}
+
 static rb_status_t rb_write_string_core(ring_buffer *rb_handle, const uint8_t *input_addr, uint32_t write_Length)
 {
     //剩余空间不足则整体拒绝（先减后比，防止长度回绕绕过检查）
@@ -111,8 +139,10 @@ static rb_status_t rb_peek_string_core(ring_buffer *rb_handle, uint8_t *output_a
         copy_size_a = rb_handle->max_Length - rb_handle->head ;
         copy_size_b = peek_len - copy_size_a ;
     }
-    memcpy(output_addr, rb_handle->array_addr + rb_handle->head, copy_size_a);
-    memcpy(output_addr + copy_size_a, rb_handle->array_addr, copy_size_b);
+    if(copy_size_a > 0u)
+        memcpy(output_addr, rb_handle->array_addr + rb_handle->head, copy_size_a);
+    if(copy_size_b > 0u)
+        memcpy(output_addr + copy_size_a, rb_handle->array_addr, copy_size_b);
     *copied_Length = peek_len ;
     return RB_OK ;
 }
@@ -157,7 +187,7 @@ rb_status_t RB_Write_Byte(ring_buffer *rb_handle, uint8_t data)
     if(rb_handle == NULL)
         return RB_ERR_PARAM ;
     key = RB_CRITICAL_ENTER() ;
-    ret = rb_write_string_core(rb_handle, &data, 1u) ;
+    ret = rb_write_byte_core(rb_handle, data) ;
     RB_CRITICAL_EXIT(key) ;
     return ret ;
 }
@@ -183,7 +213,7 @@ rb_status_t RB_Read_Byte(ring_buffer *rb_handle, uint8_t *output_addr)
     if(rb_handle == NULL || output_addr == NULL)
         return RB_ERR_PARAM ;
     key = RB_CRITICAL_ENTER() ;
-    ret = rb_read_string_core(rb_handle, output_addr, 1u) ;
+    ret = rb_read_byte_core(rb_handle, output_addr) ;
     RB_CRITICAL_EXIT(key) ;
     return ret ;
 }
